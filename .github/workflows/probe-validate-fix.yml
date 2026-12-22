@@ -1,0 +1,24 @@
+name: 測試抽查修正（暫時，勿合併）
+on:
+  push:
+    branches: [fix/validate-official-fetch]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 抓法比較
+        run: node .github/probe/ab-probe.mjs
+      - name: 主抓取＋新版抽查（只在測試機上跑，不提交）
+        shell: powershell
+        run: |
+          node --use-system-ca scripts\sync-open-tenders.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --use-system-ca scripts\validate-open-tenders.mjs
+          exit $LASTEXITCODE

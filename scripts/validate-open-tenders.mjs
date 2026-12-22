@@ -34,10 +34,11 @@ for(const [i,r] of records.entries()){
 }
 if(records.length!==payload.count)errors.push(`count mismatch ${records.length}/${payload.count}`);
 if(records.length<Math.floor((payload.officialResultCount||0)*.8))errors.push("parsed fewer than 80% of official rows");
-async function fetchText(url,tries=4){let error;for(let i=0;i<tries;i++)try{
- const res=await fetch(url,{headers:{"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/121.0.0.0 Safari/537.36","Accept-Language":"zh-TW,zh;q=0.9"},signal:AbortSignal.timeout(30000)});
+// 抽查的抓法與 sync-open-tenders.mjs 主抓取一致（同一 User-Agent、逐頁、間隔），避免官網對並行或偽裝瀏覽器的請求回 HTTP 500
+async function fetchText(url,tries=5){let error;for(let i=0;i<tries;i++)try{
+ const res=await fetch(url,{headers:{"User-Agent":"tw-tender-workbench/2.0","Accept-Language":"zh-TW"},signal:AbortSignal.timeout(60000)});
  if(!res.ok)throw new Error(`HTTP ${res.status}`);return await res.text();
-}catch(e){error=e;await new Promise(r=>setTimeout(r,1200*(i+1)));}throw error;}
+}catch(e){error=e;await new Promise(r=>setTimeout(r,2000*(i+1)));}throw error;}
 const roc=iso=>{const[y,m,d]=iso.split("-");return`${Number(y)-1911}/${m}/${d}`;};
 const indexes=new Set();for(let i=0;i<10&&i<records.length;i++)indexes.add(i);
 for(let i=1;i<=24&&records.length;i++)indexes.add(Math.floor(i*(records.length-1)/25));
@@ -49,8 +50,9 @@ async function worker(){while(cursor<pages.length){const[page,items]=pages[curso
  const url=new URL(payload.source);url.searchParams.set(payload.pageKey||"d-49738-p",String(page));const html=await fetchText(url);
  for(const r of items){const pk=new URL(r.officialUrl).searchParams.get("pk");const checks={caseNo:html.includes(r.caseNo),title:html.includes(r.title),deadline:html.includes(roc(r.deadline)),link:html.includes(pk)};
  checked.push({caseNumber:r.caseNo,sourcePage:page,...checks});if(Object.values(checks).some(v=>!v))errors.push(`official row mismatch ${r.caseNo}: ${JSON.stringify(checks)}`);}
-}catch(e){errors.push(`official page unavailable ${page}: ${e.message}`);}}}
-await Promise.all(Array.from({length:4},worker));
+}catch(e){errors.push(`official page unavailable ${page}: ${e.message}`);}
+ await new Promise(r=>setTimeout(r,300));}}
+await worker();
 const passedRows=checked.filter(x=>x.caseNumber&&x.title&&x.deadline&&x.link).length;
 const report={version:4,passed:errors.length===0,validatedAt:new Date().toISOString(),today,source:payload.source,
  officialResultCount:payload.officialResultCount,confirmedOfficialResultCount:payload.confirmedOfficialResultCount,
